@@ -29,7 +29,7 @@ fi
 
 MARKER="# git-hooks-security"
 
-append_if_missing() {
+ensure_husky_insertion() {
   local file="$1"
   local line="$2"
 
@@ -41,14 +41,43 @@ set -euo pipefail
 SCRIPT
   fi
 
-  if ! grep -Fq "$MARKER" "$file"; then
-    {
-      echo ""
-      echo "$MARKER"
-      echo "$line"
-    } >> "$file"
-  fi
+  local cleaned tmp
+  cleaned="$(mktemp)"
+  tmp="$(mktemp)"
 
+  # Remove old injected marker/line so we can reinsert in the correct location.
+  awk -v marker="$MARKER" -v insert="$line" '
+    {
+      if ($0 == marker || $0 == insert) {
+        next
+      }
+      print $0
+    }
+  ' "$file" > "$cleaned"
+
+  # Insert right after first set -e* line; fallback to append.
+  awk -v marker="$MARKER" -v insert="$line" '
+    BEGIN { inserted = 0 }
+    {
+      print $0
+      if (!inserted && $0 ~ /^set -e/) {
+        print ""
+        print marker
+        print insert
+        inserted = 1
+      }
+    }
+    END {
+      if (!inserted) {
+        print ""
+        print marker
+        print insert
+      }
+    }
+  ' "$cleaned" > "$tmp"
+
+  rm -f "$cleaned"
+  mv "$tmp" "$file"
   chmod +x "$file"
 }
 
@@ -76,8 +105,8 @@ install_husky_hooks() {
   local husky_dir="$REPO_DIR/.husky"
   mkdir -p "$husky_dir"
 
-  append_if_missing "$husky_dir/pre-commit" "\"$SCRIPT_DIR/bin/scan-staged-secrets\""
-  append_if_missing "$husky_dir/pre-push" "\"$SCRIPT_DIR/hooks/pre-push\""
+  ensure_husky_insertion "$husky_dir/pre-commit" "\"$SCRIPT_DIR/bin/scan-staged-secrets\""
+  ensure_husky_insertion "$husky_dir/pre-push" "\"$SCRIPT_DIR/hooks/pre-push\""
 
   echo "patched Husky hooks in $husky_dir"
 }
