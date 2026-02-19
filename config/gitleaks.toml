@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Shared baseline allowlist"
+paths = [
+  '''^docs/''',
+  '''^world_reference/''',
+  '''^roadmap/''',
+  '''^analysis/''',
+]
